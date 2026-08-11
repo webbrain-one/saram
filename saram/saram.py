@@ -2,6 +2,9 @@ import os
 import subprocess
 import sys
 import time
+import logging
+
+logging.basicConfig(level=logging.INFO)
 
 import PIL.Image as Im
 import pyocr
@@ -17,7 +20,7 @@ path = ""
 
 class ArgumentMissingException(Exception):
     def __init__(self):
-        print("usage: {} <dirname>".format(sys.argv[0]))
+        logging.error("usage: %s <dirname>", sys.argv[0])
         sys.exit(1)
 
 class saram(object):
@@ -33,19 +36,19 @@ class saram(object):
         
         tools = pyocr.get_available_tools()
         if len(tools) == 0:
-            print("No OCR tool found")
+            logging.error("No OCR tool found")
             sys.exit(1)
         self.tool = tools[0]
-        print("OCR tool: %s" % self.tool)
+        logging.info("OCR tool: %s", self.tool)
 
         try:
             langs = self.tool.get_available_languages()
             self.lang = langs[0]
             if ocr_language in langs:
                 self.lang = ocr_language
-            print("OCR selected language: %s (available: %s)" % (self.lang.upper(), ", ".join(langs)))
+            logging.info("OCR selected language: %s (available: %s)", self.lang.upper(), ", ".join(langs))
         except Exception as e:
-            print("{}".format(e))
+            logging.error("%s", e)
     
     def create_directory(self, path):
         if not os.path.exists(path): #No path
@@ -70,7 +73,7 @@ class saram(object):
                 img_per_page.level(black=0.3, white=1.0, gamma=1.5, channel=None)
             
             except AttributeError as e:
-                print("Update Wand library: %s" % e)
+                logging.warning("Update Wand library: %s", e)
 
             img_buf = path + '/' + "saram_" + filename + str(page) + ".png"
 
@@ -79,13 +82,13 @@ class saram(object):
 
             page_start = time.time()
             page_elaboration = time.time() - page_start
-            print("page %s - size %s - process %2d sec." % (page, img_per_page.size, page_elaboration))
+            logging.info("page %s - size %s - process %2d sec." % (page, img_per_page.size, page_elaboration))
                 
             page += 1
             img.destroy()
 
         process_end = time.time() - process_start
-        print("Total elaboration time: %s" % process_end)
+        logging.info("Total elaboration time: %s", process_end)
     
     def get_rotation_info(self, filename):
         arguments = ' %s - -psm 0'
@@ -93,7 +96,7 @@ class saram(object):
         degrees = None
 
         for line in stdoutdata.splitlines():
-            print(line)
+            logging.debug(line)
             info = 'Orientation in degrees: '
             if info in line:
                 degrees = -float(line.replace(info, '').strip())
@@ -101,7 +104,7 @@ class saram(object):
 
     def fix_dpi_and_rotation(self, filename, degrees, ext):
         im1 = Im.open(filename)
-        print('Fixing rotation %.2f in %s...' % (degrees, filename))
+        logging.info('Fixing rotation %.2f in %s...', degrees, filename)
         im1.rotate(degrees).save(filename)
         
     def main(self, path):
@@ -130,7 +133,7 @@ class saram(object):
                     image_file_name = path + '/' + f #Full /dir/path/filename.extension
                     
                     degrees = self.get_rotation_info(image_file_name)
-                    print(degrees)
+                    logging.info("%s", degrees)
                     if degrees:
                         self.fix_dpi_and_rotation(image_file_name, degrees, ext)
 
@@ -162,18 +165,18 @@ class saram(object):
                                         
                     subprocess.call(["tesseract", image_file_name, text_file_path], stdout=FNULL) #Fetch tesseract with FNULL in write mode
 
-                print(str(count) + (" file" if count == 1 else " files") + " processed")
+                logging.info("%s file processed" if count == 1 else "%s files processed", count)
             
             for f in os.listdir(path):
                  if f.startswith("saram_"):
                     os.remove(os.path.join(path, f))
 
             if count + other_files == 0:
-                print("No files found") #No files found
+                logging.warning("No files found") #No files found
             else :
-                print(str(count) + " / " + str(count + other_files) + " files converted")
+                logging.info("%s / %s files converted", count, count + other_files)
         else :
-            print("No directory : " + format(path))
+            logging.error("No directory : %s", path)
 
 def start():
     if len(sys.argv) != 2: # Count number of arguments which contains the command-line arguments passed to the script if it is not equal to 2 ie for (py main.py 1_arg 2_arg)
